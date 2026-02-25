@@ -1,0 +1,406 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Task Manager Pro (Go Edition)</title>
+    <style>
+        :root {
+            --primary-color: #00add8; /* Go Gopher Blue */
+            --admin-color: #e67e22;
+            --danger-color: #e74c3c;
+            --success-color: #28a745;
+            --bg-color: #f0f2f5;
+            --text-dark: #333;
+            --shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            margin: 0; padding: 20px;
+            background-color: var(--bg-color);
+            color: var(--text-dark);
+        }
+
+        .container {
+            max-width: 750px;
+            margin: 40px auto;
+            background: white;
+            padding: 30px;
+            border-radius: 12px;
+            box-shadow: var(--shadow);
+        }
+
+        h1 { text-align: center; color: var(--primary-color); margin-bottom: 20px; }
+
+        .summary-grid { display: flex; gap: 15px; margin-bottom: 25px; }
+        .summary-card {
+            flex: 1; padding: 15px;
+            border-radius: 8px;
+            text-align: center;
+            border: 1px solid transparent;
+        }
+        .summary-pending { background: #fff3cd; color: #856404; border-color: #ffeeba; }
+        .summary-completed { background: #d4edda; color: #155724; border-color: #c3e6cb; }
+        .stat-val { display: block; font-size: 1.8rem; font-weight: bold; }
+        .stat-label { font-size: 0.75rem; font-weight: bold; text-transform: uppercase; }
+
+        input, select {
+            width: 100%; padding: 12px;
+            margin: 8px 0; border: 1px solid #ddd;
+            border-radius: 6px; box-sizing: border-box;
+        }
+
+        button {
+            cursor: pointer; padding: 10px 20px;
+            background-color: var(--primary-color);
+            color: white; border: none;
+            border-radius: 6px; font-weight: 600;
+        }
+
+        .task-card {
+            background: #fff; border: 1px solid #eee;
+            margin: 10px 0; padding: 15px;
+            border-radius: 8px;
+            display: flex; justify-content: space-between; align-items: center;
+        }
+
+        .status-badge {
+            padding: 4px 10px; border-radius: 12px;
+            font-size: 0.7rem; font-weight: bold;
+            text-transform: uppercase; margin-left: 8px;
+        }
+        .status-pending { background-color: #fff3cd; color: #856404; }
+        .status-completed { background-color: #d4edda; color: #155724; }
+
+        .task-meta { display: block; font-size: 0.7rem; color: #888; margin-top: 5px; }
+        
+        .action-group { display: flex; gap: 8px; }
+        .complete-btn { background-color: var(--success-color); font-size: 0.8rem; }
+        .delete-btn { background: none; color: var(--danger-color); border: 1px solid var(--danger-color); font-size: 0.8rem; }
+        .delete-btn:hover { background: var(--danger-color); color: white; }
+
+        .hidden { display: none !important; }
+        .search-filter-row { display: flex; gap: 10px; margin-bottom: 15px; }
+        hr { border: 0; border-top: 1px solid #eee; margin: 25px 0; }
+
+        #password-section, #registration-section { background: #f8f9fa; border: 1px solid #dee2e6; padding: 20px; border-radius: 8px; margin-top: 25px; }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <h1 >Task Manager</h1>
+    <div id="login-section">
+        <input type="text" id="username" placeholder="Username">
+        <input type="password" id="password" placeholder="Password">
+        <button onclick="login()" style="width: 100%;">Login</button>
+    </div>
+
+    <div id="task-section" class="hidden">
+        <div style="display: flex; justify-content: space-between; align-items: center;">
+            <button onclick="logout()" style="background: #666;">Logout</button>
+            <div id="admin-indicator" class="hidden" style="color: var(--admin-color); font-weight: bold;">Admin Mode</div>
+        </div>
+
+        <hr>
+
+        <div class="summary-grid">
+            <div class="summary-card summary-pending">
+                <span class="stat-label">Pending</span>
+                <span id="stat-pending" class="stat-val">0</span>
+            </div>
+            <div class="summary-card summary-completed">
+                <span class="stat-label">Completed</span>
+                <span id="stat-completed" class="stat-val">0</span>
+            </div>
+        </div>
+
+        <div class="search-filter-row">
+            <input type="text" id="search" placeholder="Search tasks..." oninput="fetchTasks()" style="flex: 2;">
+            <select id="filter-status" onchange="fetchTasks()" style="flex: 1;">
+                <option value="all">All Status</option>
+                <option value="pending">Pending</option>
+                <option value="completed">Completed</option>
+            </select>
+        </div>
+        
+        <div id="add-task" style="display: flex; gap: 10px; margin-bottom: 20px;">
+            <input type="text" id="task-title" placeholder="New Task Title">
+            <button onclick="addTask()">Add Task</button>
+        </div>
+
+        <div id="task-list"></div>
+
+        <div id="pagination-controls" style="text-align: center; margin-top: 20px;">
+            <button id="prev-btn" onclick="changePage(-1)">Previous</button>
+            <span id="page-info" style="margin: 0 15px;">Page 1</span>
+            <button id="next-btn" onclick="changePage(1)">Next</button>
+        </div>
+
+        <div id="password-section">
+            <h4 style="margin:0">Change Password</h4>
+            <input type="password" id="cur-pass" placeholder="Current Password">
+            <input type="password" id="new-pass" placeholder="New Password">
+            <button onclick="changePassword()" style="background: #555; width: 100%;">Update Password</button>
+        </div>
+
+        <div id="registration-section" class="hidden">
+            <h4 style="margin:0">Admin: Register User</h4>
+            <input type="text" id="reg-username" placeholder="New Username">
+            <input type="password" id="reg-password" placeholder="New Password">
+            <select id="reg-role">
+                <option value="employee">Employee</option>
+                <option value="admin">Admin</option>
+            </select>
+            <button onclick="registerUser()" style="background: var(--admin-color); width: 100%;">Create User</button>
+        </div>
+    </div>
+</div>
+
+<script>
+    const API_BASE = ""; 
+    let currentPage = 1;
+    const limit = 5;
+
+    if (localStorage.getItem('token')) showTasksUI();
+
+    async function login() {
+        const u = document.getElementById('username').value;
+        const p = document.getElementById('password').value;
+        const res = await fetch(`${API_BASE}/api/login`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ username: u, password: p })
+        });
+        const data = await res.json();
+        if (data.token) {
+            localStorage.setItem('token', data.token);
+            localStorage.setItem('role', data.role);
+            showTasksUI();
+        } else { alert("Login Failed"); }
+    }
+
+    function logout() { localStorage.clear(); location.reload(); }
+
+    function showTasksUI() {
+        document.getElementById('login-section').classList.add('hidden');
+        document.getElementById('task-section').classList.remove('hidden');
+        if (localStorage.getItem('role') === 'admin') {
+            document.getElementById('admin-indicator').classList.remove('hidden');
+            document.getElementById('registration-section').classList.remove('hidden');
+        }
+        fetchTasks();
+    }
+
+    async function fetchTasks() {
+        const query = document.getElementById('search').value;
+        const filter = document.getElementById('filter-status').value;
+        const token = localStorage.getItem('token');
+
+        try {
+            const res = await fetch(`${API_BASE}/api/tasks?q=${query}&status=${filter}&page=${currentPage}&limit=${limit}`, {
+                headers: { 'Authorization': `Bearer ${token}` }
+            });
+            if (res.status === 401) return logout();
+            
+            const data = await res.json();
+            const tasks = data.tasks || data;
+
+            const stats = data.stats || {
+                pending: tasks.filter(t => t.status === 'pending').length,
+                completed: tasks.filter(t => t.status === 'completed').length
+            };
+            document.getElementById('stat-pending').innerText = stats.pending;
+            document.getElementById('stat-completed').innerText = stats.completed;
+
+            const list = document.getElementById('task-list');
+            list.innerHTML = ''; 
+
+            tasks.forEach(t => {
+                const card = document.createElement('div');
+                card.className = 'task-card';
+                const isComp = t.status === 'completed';
+                const statusCls = isComp ? 'status-completed' : 'status-pending';
+
+                card.innerHTML = `
+                    <div>
+                        <span class="task-title" style="font-weight:600"></span>
+                        <span class="status-badge ${statusCls}">${t.status}</span>
+                        <span class="task-meta">Updated: ${new Date(t.updated_at).toLocaleString()}</span>
+                    </div>
+                    <div class="action-group">
+                        ${!isComp ? `<button class="complete-btn" onclick="updateTaskStatus('${t.id}', 'completed')">Complete</button>` : ''}
+                        <button class="delete-btn" onclick="deleteTask('${t.id}')">Delete</button>
+                    </div>
+                `;
+                card.querySelector('.task-title').textContent = t.title;
+                list.appendChild(card);
+            });
+
+            document.getElementById('page-info').innerText = `Page ${currentPage}`;
+            document.getElementById('prev-btn').disabled = (currentPage === 1);
+            document.getElementById('next-btn').disabled = (tasks.length < limit);
+        } catch (e) { console.error(e); }
+    }
+
+    // THE GO FIX: Ensure the ID is passed as a string in the URL
+    async function updateTaskStatus(id, newStatus) {
+        try {
+            const res = await fetch(`${API_BASE}/api/tasks/${id}`, {
+                method: 'PUT',
+                headers: { 
+                    'Authorization': `Bearer ${localStorage.getItem('token')}`, 
+                    'Content-Type': 'application/json' 
+                },
+                body: JSON.stringify({ status: newStatus })
+            });
+            if (res.ok) fetchTasks();
+            else alert("Error 404: Endpoint not found. Check Go router.");
+        } catch (e) { console.error(e); }
+    }
+
+    async function addTask() {
+        const ti = document.getElementById('task-title');
+        if (!ti.value.trim()) return;
+        await fetch(`${API_BASE}/api/tasks`, {
+            method: 'POST',
+            headers: { 'Authorization': `Bearer ${localStorage.getItem('token')}`, 'Content-Type': 'application/json' },
+            body: JSON.stringify({ title: ti.value, status: 'pending' })
+        });
+        ti.value = '';
+        fetchTasks();
+    }
+
+    async function deleteTask(id) {
+        if (!confirm("Delete?")) return;
+        await fetch(`${API_BASE}/api/tasks?id=${id}`, {
+            method: 'DELETE',
+            headers: { 'Authorization': `Bearer ${localStorage.getItem('token')}` }
+        });
+        fetchTasks();
+    }
+
+    function changePage(step) { currentPage += step; fetchTasks(); }
+
+    async function changePassword() {
+        const cur = document.getElementById('cur-pass').value;
+        const nxt = document.getElementById('new-pass').value;
+        const res = await fetch(`${API_BASE}/api/change-password`, {
+            method: 'PUT',
+            headers: { 'Authorization': `Bearer ${localStorage.getItem('token')}`, 'Content-Type': 'application/json' },
+            body: JSON.stringify({ current_password: cur, new_password: nxt })
+        });
+        if (res.ok) { alert("Updated!"); logout(); }
+    }
+
+    async function registerUser() {
+        const u = document.getElementById('reg-username').value;
+        const p = document.getElementById('reg-password').value;
+        const r = document.getElementById('reg-role').value;
+        const res = await fetch(`${API_BASE}/api/register`, {
+            method: 'POST',
+            headers: { 'Authorization': `Bearer ${localStorage.getItem('token')}`, 'Content-Type': 'application/json' },
+            body: JSON.stringify({ username: u, password: p, role: r })
+        });
+        if (res.ok) alert("User Created!");
+    }
+    async function completeTask(id) {
+        // The URL must match the Go router: /api/tasks/:id
+        const res = await fetch(`${API_URL}/${id}`, {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ status: 'completed' })
+        });
+
+        if (res.ok) {
+            loadTasks(); // Refresh to update counts
+        } else {
+            alert("Error: " + res.status);
+        }
+    }
+    async function loadTasks() {
+        const res = await fetch(API_URL);
+        const tasks = await res.json();
+        
+        const list = document.getElementById('task-list');
+        list.innerHTML = '';
+        
+        let p = 0, c = 0;
+
+        tasks.forEach(t => {
+            if (t.status === 'pending') p++; else c++;
+            
+            const item = document.createElement('div');
+            item.className = 'task';
+            item.innerHTML = `
+                <div>
+                    <strong>${t.title}</strong>
+                    <span class="meta">Updated: ${new Date(t.updated_at).toLocaleTimeString()}</span>
+                </div>
+                ${t.status === 'pending' ? `<button class="btn-done" onclick="completeTask('${t.id}')">Complete</button>` : '✅'}
+            `;
+            list.appendChild(item);
+        });
+
+        document.getElementById('count-pending').innerText = p;
+        document.getElementById('count-completed').innerText = c;
+    }
+    function getStatusClass(status) {
+    status = status.toLowerCase();
+    if (status === 'completed' || status === 'done') return 'status-completed';
+    if (status === 'in-progress') return 'status-progress';
+    return 'status-pending'; // Default
+}
+
+// Then update your fetchTasks mapping logic:
+list.innerHTML = tasks.map(t => `
+    <div class="task-card">
+        <div>
+            <b>${t.title}</b>
+            <span class="status-badge ${getStatusClass(t.status)}">${t.status}</span>
+        </div>
+        <button onclick="deleteTask(${t.id})">Delete</button>
+    </div>
+`).join('');
+async function toggleStatus(id, currentStatus) {
+    const newStatus = (currentStatus.toLowerCase() === 'completed') ? 'pending' : 'completed';
+    
+    try {
+        const res = await fetch(`/api/tasks/${id}`, { // Assuming /api/tasks/:id endpoint
+            method: 'PUT',
+            headers: {
+                'Authorization': `Bearer ${localStorage.getItem('token')}`,
+                'Content-Type': 'application/json'
+            },
+            body: JSON.stringify({ status: newStatus })
+        });
+
+        if (res.ok) {
+            fetchTasks(); // Refresh the list to show the new status/color
+        } else {
+            alert("Failed to update status");
+        }
+    } catch (err) {
+        console.error("Update error:", err);
+    }
+}
+list.innerHTML = tasks.map(t => `
+    <div class="task-card">
+        <div>
+            <b>${t.title}</b>
+            <span 
+                class="status-badge clickable ${getStatusClass(t.status)}" 
+                onclick="toggleStatus(${t.id}, '${t.status}')"
+                title="Click to toggle status"
+            >
+                ${t.status}
+            </span>
+        </div>
+        <button class="delete-btn" onclick="deleteTask(${t.id})">Delete</button>
+    </div>
+`).join('');
+
+</script>
+</body>
+</html>
